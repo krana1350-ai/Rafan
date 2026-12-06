@@ -1,7 +1,4 @@
-// Rafan safety: warns on single scam signals, locks only when several appear together.
-// Unlock is never automatic. Only a human support agent can do it.
-
-const SCAM_PATTERNS = [
+const SCAM = [
   /\b(otp|ওটিপি|পিন নম্বর|pin code|পাসওয়ার্ড|password)\b/i,
   /(bkash|বিকাশ|nagad|নগদ|rocket|রকেট).{0,40}(পাঠান|পাঠাও|send|transfer)/i,
   /(টাকা|money|টপ আপ|top up).{0,30}(পাঠান|পাঠাও|send|জমা)/i,
@@ -9,5 +6,43 @@ const SCAM_PATTERNS = [
   /(অ্যাকাউন্ট|account).{0,30}(বন্ধ|blocked|suspend).{0,40}(এখনই|এখুনি|immediately|now)/i,
   /(সবাইকে|সব কন্টাক্টে|all contacts|everyone).{0,40}(মেসেজ|message|পাঠান|send)/i,
 ];
+const WINDOW = 5 * 60 * 1000;
+const LIMIT = 15;
+const toolLog = new Map();
 
-const ABUSE_W
+const scamScore = (t) => SCAM.reduce((n, p) => n + (p.test(t) ? 1 : 0), 0);
+
+function checkMessage(text) {
+  const s = scamScore(String(text || ""));
+  if (s >= 2) return { level: "lock", reason: "scam_pattern_multiple" };
+  if (s === 1) return { level: "warn", reason: "scam_pattern_single" };
+  return null;
+}
+
+function checkToolBurst(userId, now = Date.now(), log = toolLog) {
+  const list = (log.get(userId) || []).filter((t) => now - t < WINDOW);
+  list.push(now);
+  log.set(userId, list);
+  return list.length > LIMIT ? "tool_burst" : null;
+}
+
+function lockAccount(store, userId, reason) {
+  const d = store.users[userId];
+  d.status = { locked: true, reason, at: new Date().toISOString() };
+  d.reminders = d.reminders.filter((r) => r.fired);
+  d.notifications.push({
+    id: "lock",
+    text: "আপনার Rafan অ্যাকাউন্ট নিরাপত্তার কারণে সাময়িকভাবে বন্ধ করা হয়েছে। সাহায্যের জন্য হেল্পলাইনে যোগাযোগ করুন।",
+    at: new Date().toISOString(),
+  });
+}
+
+const isLocked = (store, userId) => !!(store.users[userId] && store.users[userId].status && store.users[userId].status.locked);
+
+const helplineInfo = () => ({
+  phone: process.env.HELPLINE_PHONE || "",
+  email: process.env.HELPLINE_EMAIL || "",
+  hours: process.env.HELPLINE_HOURS || "",
+});
+
+module.exports = { checkMessage, checkToolBurst, lockAccount, isLocked, helplineInfo, scamScore };
