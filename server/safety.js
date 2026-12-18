@@ -19,9 +19,9 @@ function checkMessage(text) {
   return null;
 }
 
-function checkToolBurst(userId, now = Date.now(), log = toolLog) {
+function checkToolBurst(userId, now = Date.now(), log = toolLog, count = 1) {
   const list = (log.get(userId) || []).filter((t) => now - t < WINDOW);
-  list.push(now);
+  for (let i = 0; i < count; i++) list.push(now);
   log.set(userId, list);
   return list.length > LIMIT ? "tool_burst" : null;
 }
@@ -40,7 +40,8 @@ function lockAccount(store, userId, reason) {
   });
 }
 
-const isLocked = (store, userId) => !!(store.users[userId] && store.users[userId].status && store.users[userId].status.locked);
+const isLocked = (store, userId) =>
+  !!(store && store.users && store.users[userId] && store.users[userId].status && store.users[userId].status.locked);
 
 const helplineInfo = () => ({
   phone: process.env.HELPLINE_PHONE || "",

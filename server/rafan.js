@@ -169,10 +169,16 @@ function createRafan(opts) {
   let store = { users: {} };
   try {
     store = JSON.parse(fs.readFileSync(dataFile, "utf8"));
-  } catch (_) {
-    // First run or unreadable file: start empty.
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err;
+  }
+  if (!store || typeof store !== "object" || Array.isArray(store)) {
+    throw new Error("data store must contain a JSON object");
   }
   if (!store.users) store.users = {};
+  if (typeof store.users !== "object" || Array.isArray(store.users)) {
+    throw new Error("data store users must be a JSON object");
+  }
 
   function save() {
     fs.mkdirSync(path.dirname(dataFile), { recursive: true });
@@ -314,7 +320,7 @@ function createRafan(opts) {
       }
 
       const uses = content.filter((b) => b.type === "tool_use");
-      if (safety.checkToolBurst(userId, now(), burstLog)) {
+      if (safety.checkToolBurst(userId, now(), burstLog, uses.length)) {
         lockUser(userId, "tool_burst");
         throw lockedError();
       }
@@ -361,7 +367,7 @@ function createRafan(opts) {
     if (m === "POST" && p === "/api/chat") {
       if (!rateOk(userId)) return json(res, 429, { error: "একটু পরে আবার চেষ্টা করুন।" });
       const body = await readBody(req);
-      const message = typeof body.message === "string" ? body.message.trim() : "";
+      const message = body && typeof body.message === "string" ? body.message.trim() : "";
       if (!message || message.length > 2000) {
         return json(res, 400, { error: "বার্তা ১-২০০০ অক্ষরের মধ্যে হতে হবে।" });
       }
@@ -464,6 +470,13 @@ function createRafan(opts) {
   }
 
   async function handle(req, res) {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:"
+    );
     try {
       const url = new URL(req.url, "http://localhost");
       const p = url.pathname;

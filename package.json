@@ -1,0 +1,14 @@
+{
+  "name": "rafan",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A private Bengali personal assistant with reminders and memory",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/rafan.js",
+    "test": "node --test",
+    "check": "node --check server/rafan.js && node --check server/memory-cache.js && node --check server/safety.js && node --check server/stats.js && node --check www/app.js && node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
