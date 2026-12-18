@@ -1,10 +1,10 @@
 const SCAM = [
-  /\b(otp|ওটিপি|পিন নম্বর|pin code|পাসওয়ার্ড|password)\b/i,
-  /(bkash|বিকাশ|nagad|নগদ|rocket|রকেট).{0,40}(পাঠান|পাঠাও|send|transfer)/i,
-  /(টাকা|money|টপ আপ|top up).{0,30}(পাঠান|পাঠাও|send|জমা)/i,
-  /(লটারি|lottery|পুরস্কার|prize).{0,60}(জিতেছেন|জিতেছ|won|claim)/i,
-  /(অ্যাকাউন্ট|account).{0,30}(বন্ধ|blocked|suspend).{0,40}(এখনই|এখুনি|immediately|now)/i,
-  /(সবাইকে|সব কন্টাক্টে|all contacts|everyone).{0,40}(মেসেজ|message|পাঠান|send)/i,
+  /(?<![\p{L}\p{M}])(otp|ওটিপি|পিন নম্বর|pin code|পাসওয়ার্ড|password)(?![\p{L}\p{M}])/iu,
+  /(bkash|বিকাশ|nagad|নগদ|rocket|রকেট).{0,40}(পাঠান|পাঠাও|send|transfer)/iu,
+  /(টাকা|money|টপ আপ|top up).{0,30}(পাঠান|পাঠাও|send|জমা)/iu,
+  /(লটারি|lottery|পুরস্কার|prize).{0,60}(জিতেছেন|জিতেছ|won|claim)/iu,
+  /(অ্যাকাউন্ট|account).{0,30}(বন্ধ|blocked|suspend).{0,40}(এখনই|এখুনি|immediately|now)/iu,
+  /(সবাইকে|সব কন্টাক্টে|all contacts|everyone).{0,40}(মেসেজ|message|পাঠান|send)/iu,
 ];
 const WINDOW = 5 * 60 * 1000;
 const LIMIT = 15;
@@ -27,13 +27,16 @@ function checkToolBurst(userId, now = Date.now(), log = toolLog) {
 }
 
 function lockAccount(store, userId, reason) {
-  const d = store.users[userId];
-  d.status = { locked: true, reason, at: new Date().toISOString() };
-  d.reminders = d.reminders.filter((r) => r.fired);
+  const d = store && store.users ? store.users[userId] : null;
+  if (!d) return;
+  const nowIso = new Date().toISOString();
+  d.status = { locked: true, reason, at: nowIso };
+  d.reminders = (d.reminders || []).filter((r) => r.fired);
+  if (!Array.isArray(d.notifications)) d.notifications = [];
   d.notifications.push({
     id: "lock",
     text: "আপনার Rafan অ্যাকাউন্ট নিরাপত্তার কারণে সাময়িকভাবে বন্ধ করা হয়েছে। সাহায্যের জন্য হেল্পলাইনে যোগাযোগ করুন।",
-    at: new Date().toISOString(),
+    at: nowIso,
   });
 }
 
