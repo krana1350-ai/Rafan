@@ -61,7 +61,8 @@ class MemoryCache {
   _get(userId) {
     let mems = this.cache.get(userId);
     if (!mems) {
-      mems = [...this.loadFn(userId)];
+      const loaded = this.loadFn(userId);
+      mems = Array.isArray(loaded) ? [...loaded] : [];
       this.cache.set(userId, mems);
     }
     return mems;
@@ -72,6 +73,8 @@ class MemoryCache {
   }
 
   add(userId, text) {
+    text = String(text == null ? "" : text).trim();
+    if (!text) return null;
     const mems = this._get(userId);
     const m = {
       id: Math.random().toString(16).slice(2, 14),
@@ -93,17 +96,21 @@ class MemoryCache {
 
   recall(userId, query, limit = 5) {
     const q = tokens(query);
+    limit = Number.isFinite(Number(limit)) ? Math.max(0, Math.floor(Number(limit))) : 5;
     return this._get(userId)
+      .filter((m) => m && typeof m === "object")
       .map((m) => ({ m, s: score(q, m.text) }))
       .filter((x) => x.s > 0)
-      .sort((a, b) => b.s - a.s || b.m.created.localeCompare(a.m.created))
+      .sort((a, b) => b.s - a.s || String(b.m.created || "").localeCompare(String(a.m.created || "")))
       .slice(0, limit)
       .map((x) => x.m);
   }
 
   contextFor(userId, message, relevantN = 15, recentN = 5) {
+    relevantN = Number.isFinite(Number(relevantN)) ? Math.max(0, Math.floor(Number(relevantN))) : 15;
+    recentN = Number.isFinite(Number(recentN)) ? Math.max(0, Math.floor(Number(recentN))) : 5;
     const relevant = this.recall(userId, message, relevantN);
-    const recent = this._get(userId).slice(-recentN);
+    const recent = recentN === 0 ? [] : this._get(userId).slice(-recentN);
     const seen = new Set();
     return [...relevant, ...recent].filter((m) => {
       if (seen.has(m.id)) return false;

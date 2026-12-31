@@ -88,6 +88,14 @@ function lockedError() {
   return e;
 }
 
+function decodeSegment(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch (_) {
+    throw httpError(400, "ভুল URL।");
+  }
+}
+
 function json(res, status, obj) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
   res.end(JSON.stringify(obj));
@@ -180,6 +188,20 @@ function createRafan(opts) {
   if (typeof store.users !== "object" || Array.isArray(store.users)) {
     throw new Error("data store users must be a JSON object");
   }
+  for (const [id, data] of Object.entries(store.users)) {
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new Error(`data store user ${id} must contain a JSON object`);
+    }
+    if (data.memories !== undefined && !Array.isArray(data.memories)) {
+      throw new Error(`data store memories for ${id} must be a JSON array`);
+    }
+    if (data.reminders !== undefined && !Array.isArray(data.reminders)) {
+      throw new Error(`data store reminders for ${id} must be a JSON array`);
+    }
+    if (data.notifications !== undefined && !Array.isArray(data.notifications)) {
+      throw new Error(`data store notifications for ${id} must be a JSON array`);
+    }
+  }
 
   function save() {
     fs.mkdirSync(path.dirname(dataFile), { recursive: true });
@@ -195,11 +217,13 @@ function createRafan(opts) {
   }
 
   function userData(id) {
-    if (!store.users[id]) store.users[id] = { memories: [], reminders: [], notifications: [] };
+    if (!store.users[id] || typeof store.users[id] !== "object" || Array.isArray(store.users[id])) {
+      store.users[id] = { memories: [], reminders: [], notifications: [] };
+    }
     const d = store.users[id];
-    d.memories = d.memories || [];
-    d.reminders = d.reminders || [];
-    d.notifications = d.notifications || [];
+    d.memories = Array.isArray(d.memories) ? d.memories : [];
+    d.reminders = Array.isArray(d.reminders) ? d.reminders : [];
+    d.notifications = Array.isArray(d.notifications) ? d.notifications : [];
     return d;
   }
 
@@ -236,11 +260,13 @@ function createRafan(opts) {
 
   function runTool(userId, name, input) {
     const clean = (s, n = 500) => String(s == null ? "" : s).trim().slice(0, n);
+    input = input && typeof input === "object" && !Array.isArray(input) ? input : {};
     switch (name) {
       case "remember": {
         const fact = clean(input.fact);
         if (!fact) return { error: "empty fact" };
         const m = memCache.add(userId, fact);
+        if (!m) return { error: "empty fact" };
         return { saved: true, id: m.id };
       }
       case "recall": {
@@ -253,11 +279,13 @@ function createRafan(opts) {
         return { deleted: before !== after };
       }
       case "set_reminder": {
+        const text = clean(input.text, 300);
+        if (!text) return { error: "reminder text is required" };
         const due = new Date(input.due);
         if (isNaN(due.getTime())) return { error: "invalid time, use ISO 8601 with +06:00" };
         if (due.getTime() < now() - 60000) return { error: "that time is already in the past" };
         const d = userData(userId);
-        const r = { id: crypto.randomBytes(6).toString("hex"), text: clean(input.text, 300), due: due.toISOString(), fired: false };
+        const r = { id: crypto.randomBytes(6).toString("hex"), text, due: due.toISOString(), fired: false };
         d.reminders.push(r);
         save();
         return { scheduled: true, id: r.id, due_local: due.toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }) };
@@ -321,6 +349,7 @@ function createRafan(opts) {
       }
 
       const uses = content.filter((b) => b.type === "tool_use");
+      if (uses.length === 0) break;
       if (safety.checkToolBurst(userId, now(), burstLog, uses.length)) {
         lockUser(userId, "tool_burst");
         throw lockedError();
@@ -330,7 +359,7 @@ function createRafan(opts) {
         audit("tool", userId, b.name);
         return {
           type: "tool_result",
-          tool_use_id: b.id,
+          tool_use_id: String(b.id || ""),
           content: JSON.stringify(runTool(userId, b.name, b.input || {})),
         };
       });
@@ -348,7 +377,9 @@ function createRafan(opts) {
   function fireDue(at = now()) {
     let fired = 0;
     for (const d of Object.values(store.users)) {
+      if (!d || typeof d !== "object" || Array.isArray(d)) continue;
       for (const r of d.reminders || []) {
+        if (!r || typeof r !== "object") continue;
         if (!r.fired && Date.parse(r.due) <= at) {
           r.fired = true;
           d.notifications = d.notifications || [];
@@ -392,7 +423,7 @@ function createRafan(opts) {
 
     const memMatch = /^\/api\/memories\/([^/]+)$/.exec(p);
     if (m === "DELETE" && memMatch) {
-      memCache.remove(userId, decodeURIComponent(memMatch[1]));
+      memCache.remove(userId, decodeSegment(memMatch[1]));
       return json(res, 200, { ok: true });
     }
 
@@ -437,7 +468,7 @@ function createRafan(opts) {
     const unlock = /^\/admin\/unlock\/([^/]+)$/.exec(p);
     if (m === "POST" && unlock) {
       const body = await readBody(req);
-      const userId = decodeURIComponent(unlock[1]);
+      const userId = decodeSegment(unlock[1]);
       const staffId = String(body.staffId || "").slice(0, 100);
       const verifiedBy = String(body.verifiedBy || "").slice(0, 200);
       if (!staffId || !verifiedBy) return json(res, 400, { error: "staffId ও verifiedBy দিতে হবে।" });
@@ -459,7 +490,12 @@ function createRafan(opts) {
 
   function serveStatic(res, p) {
     if (!publicDir) return json(res, 404, { error: "not found" });
-    const rel = p === "/" ? "index.html" : decodeURIComponent(p.slice(1));
+    let rel;
+    try {
+      rel = p === "/" ? "index.html" : decodeSegment(p.slice(1));
+    } catch (e) {
+      return json(res, e.status || 400, { error: e.message });
+    }
     const base = path.resolve(publicDir);
     const file = path.resolve(base, rel);
     if (file !== base && !file.startsWith(base + path.sep)) return json(res, 403, { error: "forbidden" });

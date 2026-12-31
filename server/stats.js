@@ -3,7 +3,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Record when a user was last seen. Call on every authenticated request.
 function touch(store, userId, now = Date.now()) {
-  const d = store.users[userId];
+  const d = store && store.users ? store.users[userId] : null;
   if (d) d.lastSeen = now;
 }
 

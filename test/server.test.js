@@ -93,3 +93,44 @@ test("invalid persisted JSON fails startup instead of silently discarding data",
     SyntaxError
   );
 });
+
+test("valid JSON with malformed user collections fails startup", (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "rafan-invalid-store-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const dataFile = path.join(directory, "store.json");
+  fs.writeFileSync(dataFile, JSON.stringify({ users: { alice: { memories: "not-an-array" } } }));
+
+  assert.throws(
+    () => createRafan({
+      dataFile,
+      tokens: new Map([["user-token", "alice"]]),
+      adminToken: "admin-token",
+      callModel: async () => ({ content: [] }),
+    }),
+    /memories/
+  );
+});
+
+test("tool calls tolerate malformed input and a malformed tool-use response", async (t) => {
+  let round = 0;
+  const { base } = await startServer(t, {
+    callModel: async () => {
+      round++;
+      if (round === 1) {
+        return {
+          stop_reason: "tool_use",
+          content: [{ type: "tool_use", id: "1", name: "remember", input: null }],
+        };
+      }
+      return { stop_reason: "end_turn", content: [{ type: "text", text: "ঠিক আছে" }] };
+    },
+  });
+
+  const response = await fetch(`${base}/api/chat`, {
+    method: "POST",
+    headers: { Authorization: "Bearer user-token", "Content-Type": "application/json" },
+    body: JSON.stringify({ message: "একটি স্মৃতি" }),
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { reply: "ঠিক আছে" });
+});

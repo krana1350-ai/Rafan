@@ -20,7 +20,8 @@ function checkMessage(text) {
 }
 
 function checkToolBurst(userId, now = Date.now(), log = toolLog, count = 1) {
-  const list = (log.get(userId) || []).filter((t) => now - t < WINDOW);
+  count = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 1;
+  const list = (log.get(userId) || []).filter((t) => t <= now && now - t < WINDOW);
   for (let i = 0; i < count; i++) list.push(now);
   log.set(userId, list);
   return list.length > LIMIT ? "tool_burst" : null;
