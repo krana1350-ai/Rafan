@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Rafan">
+  <rect width="512" height="512" rx="112" fill="#0a0e1a"/>
+  <circle cx="256" cy="256" r="178" fill="#131b2e" stroke="#00d2ff" stroke-width="28"/>
+  <path d="M178 344V168h112c48 0 78 27 78 68 0 31-17 54-47 64l58 44h-74l-51-42h-28v42zm48-86h57c20 0 33-8 33-24 0-15-13-23-33-23h-57z" fill="#e0e6ed"/>
+</svg>

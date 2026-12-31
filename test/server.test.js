@@ -36,7 +36,31 @@ test("health, static UI, and API responses include security headers", async (t) 
 
   const page = await fetch(base);
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Rafan-এ স্বাগতম/);
+  const html = await page.text();
+  assert.match(html, /Rafan-এ স্বাগতম/);
+  assert.match(html, /rel="manifest" href="\/manifest\.webmanifest"/);
+
+  const manifest = await fetch(`${base}/manifest.webmanifest`);
+  assert.equal(manifest.status, 200);
+  assert.match(manifest.headers.get("content-type"), /application\/manifest\+json/);
+  assert.equal((await manifest.json()).icons[0].src, "/icons/rafan.svg");
+
+  const icon = await fetch(`${base}/icons/rafan.svg`);
+  assert.equal(icon.status, 200);
+  assert.match(await icon.text(), /<svg/);
+
+  const pngIcon = await fetch(`${base}/icons/rafan-192.png`);
+  assert.equal(pngIcon.status, 200);
+  assert.match(pngIcon.headers.get("content-type"), /image\/png/);
+  assert.deepEqual([...new Uint8Array(await pngIcon.arrayBuffer()).slice(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+
+  const installScript = await fetch(`${base}/install.js`);
+  assert.equal(installScript.status, 200);
+  assert.match(await installScript.text(), /beforeinstallprompt/);
+
+  const serviceWorker = await fetch(`${base}/sw.js`);
+  assert.equal(serviceWorker.status, 200);
+  assert.match(await serviceWorker.text(), /rafan-shell-v1/);
 });
 
 test("chat requires a valid user token and returns the model response", async (t) => {

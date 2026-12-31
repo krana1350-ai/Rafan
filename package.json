@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server/rafan.js",
     "test": "node --test",
-    "check": "node --check server/rafan.js && node --check server/memory-cache.js && node --check server/safety.js && node --check server/stats.js && node --check www/app.js && node --test"
+    "check": "node --check server/rafan.js && node --check server/memory-cache.js && node --check server/safety.js && node --check server/stats.js && node --check www/app.js && node --check www/install.js && node --check www/sw.js && node --test"
   },
   "engines": {
     "node": ">=22"
